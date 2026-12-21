@@ -40,16 +40,29 @@ func ensureLocalBinOnPath() {
 	}
 }
 
+func ensureXcodeCLT() {
+	if OK("xcode-select", "-p") {
+		return
+	}
+	Say("installing Xcode Command Line Tools (a system dialog will open)")
+	_ = Run("xcode-select", "--install")
+	for !OK("xcode-select", "-p") {
+		time.Sleep(5 * time.Second)
+	}
+}
+
+func ensureChezmoiLinux() error {
+	if Has("chezmoi") {
+		return nil
+	}
+	Say("installing chezmoi")
+	return Cmd{Args: []string{"sh", "-c", `sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"`}}.Stream()
+}
+
 func ensurePrereqs() error {
 	ensureLocalBinOnPath()
 	if IsMac {
-		if !OK("xcode-select", "-p") {
-			Say("installing Xcode Command Line Tools (a system dialog will open)")
-			_ = Run("xcode-select", "--install")
-			for !OK("xcode-select", "-p") {
-				time.Sleep(5 * time.Second)
-			}
-		}
+		ensureXcodeCLT()
 		if err := ensureBrew(); err != nil {
 			return err
 		}
@@ -67,11 +80,8 @@ func ensurePrereqs() error {
 		}
 		return nil
 	}
-	if !Has("chezmoi") {
-		Say("installing chezmoi")
-		if err := (Cmd{Args: []string{"sh", "-c", `sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"`}}).Stream(); err != nil {
-			return err
-		}
+	if err := ensureChezmoiLinux(); err != nil {
+		return err
 	}
 	if !Exists(MiseBin) && !Has("mise") {
 		Say("installing mise")
@@ -391,10 +401,14 @@ func ensureBw() error {
 
 // CmdSetup is the full first-run wizard: prerequisites, repo, choices, apply.
 func CmdSetup() error {
+	if os.Getenv("DOTFILES_SERVER") != "" { // the server's own install command
+		return CmdServerSetup()
+	}
 	fmt.Println(titleStyle.Render("dotfiles setup"))
 	kind := "full"
 	if err := huh.NewSelect[string]().Title("What are you setting up?").Options(
 		huh.NewOption("Full setup: apps, settings, dotfiles", "full"),
+		huh.NewOption("Coding only: tools, zsh and macOS settings from your dotfiles server, no sign-ins", "server"),
 		huh.NewOption("Rex + Tailscale only: reach this machine from Rex, nothing else", "rex"),
 	).Value(&kind).Run(); err != nil {
 		return err
@@ -402,11 +416,17 @@ func CmdSetup() error {
 	if kind == "rex" {
 		return CmdRexSetup()
 	}
+	if kind == "server" {
+		return CmdServerSetup()
+	}
 	if err := ensurePrereqs(); err != nil {
 		return err
 	}
 	pullSecretsEarly()
 	mc := ReadMachineConfig()
+	if mc.Mode == modeServer { // moving from a server bundle to a repo: start the choices over
+		mc = MachineConfig{}
+	}
 	if err := chooseRepo(&mc); err != nil {
 		return err
 	}
@@ -455,6 +475,9 @@ func pullSecretsEarly() {
 // CmdConfig re-runs the choices (profile, groups, apps, features) for this machine and applies.
 func CmdConfig() error {
 	mc := ReadMachineConfig()
+	if mc.Mode == modeServer {
+		return serverConfig()
+	}
 	if mc.SourceDir == "" {
 		return errors.New("no dotfiles repo configured yet; run `dotfiles setup`")
 	}

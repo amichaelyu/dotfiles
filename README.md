@@ -14,6 +14,9 @@ tailnet as `NAME-rex` (tag `tag:rex`, using the Tailscale built into Rex) and ke
 user service on Linux, the Rex app at login on macOS). Also `dotfiles rex-setup`. Windows isn't
 supported yet: Rex has no released Windows server.
 
+There's also **Coding only**: tools, zsh and macOS settings from your own server, unlocked by an SSH key,
+with no GitHub or Bitwarden sign-in. See [Coding setup from a server](#coding-setup-from-a-server).
+
 Full setup:
 
 1. **Tools**: Xcode CLT + Homebrew on macOS, mise on Linux (no sudo needed), plus the Bitwarden CLI (bw), git, gh, chezmoi, jj.
@@ -53,9 +56,40 @@ dotfiles keys [revoke NAME | push HOST]
 dotfiles secrets pull | push
 dotfiles add [--secret] PATH             start tracking a file (--secret: via Bitwarden, never git)
 dotfiles remove PKG [--everywhere]       uninstall here (or on every machine)
+dotfiles publish | approve CODE | devices   coding setup for other machines, from your server
 dotfiles zen-push HOST                   copy your whole Zen browser profile to another machine
 dotfiles zen-backup | zen-restore        Zen profile (tabs, logins, extensions; no caches) <-> Bitwarden
 ```
+
+## Coding setup from a server
+
+For machines that shouldn't be signed in to your accounts, like a work laptop. They pull a small bundle from
+a server you run, and prove who they are with their SSH key. On the new machine:
+
+```sh
+curl -fsSL https://YOUR-SERVER/dotfiles/install.sh | sh
+```
+
+If its SSH key (`~/.ssh/id_ed25519`, or one in a forwarded ssh-agent) is already allowed, setup goes straight
+ahead. Otherwise it shows a code; run `dotfiles approve CODE` on your main machine and check that the key matches.
+You pick any of:
+
+| | macOS | Linux |
+|---|---|---|
+| **Tools** (`cli` and `dev` groups) | Homebrew | mise |
+| **Shell** (zsh config, theme, plugins) | ✓ | ✓ |
+| **System settings** (Apple's own, from `macos.toml`) | ✓ | |
+
+Files it replaces are saved in `~/.local/state/dotfiles/backup`. Afterwards `dotfiles sync` pulls changes and
+`dotfiles config` changes what you picked. The machine never captures, commits or pushes, and gets no git
+identity, secrets, SSH config or apps. Windows has no bundle or client yet.
+
+On your main machine, `dotfiles publish --server https://YOUR-SERVER/dotfiles` uploads the bundles (after the
+same secret scan as a push) and remembers the server, so every `dotfiles sync` republishes. `--dry-run` lists
+what would go in. `dotfiles devices` shows who can pull; `dotfiles devices add --all` lets in every key in
+`ssh_keys.toml`.
+
+The server is a few HTTP routes; requests are signed with `ssh-keygen -Y sign` (see `internal/app/server.go`).
 
 ## Your repo
 

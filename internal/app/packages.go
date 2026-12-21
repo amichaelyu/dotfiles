@@ -108,7 +108,7 @@ func installMac(d *Data) error {
 	Say("brew bundle (%s)", strings.Join(d.EnabledGroups(), ", "))
 	err := Cmd{Args: []string{"brew", "bundle", "--file=-", "--no-upgrade"}, Stdin: d.brewfile(withMas)}.Stream()
 	if err != nil {
-		Warn("some packages failed; re-run `chezmoi apply` later")
+		Warn("some packages failed (see above); retry with `dotfiles hook packages`")
 	}
 	for _, c := range d.Packages.Removed.Cask {
 		if OK("brew", "list", "--cask", c) {
@@ -152,7 +152,9 @@ func installLinux(d *Data) error {
 		return err
 	}
 	Say("mise install")
-	_ = Cmd{Args: []string{MiseBin, "install", "--yes"}}.Stream()
+	if err := (Cmd{Args: []string{MiseBin, "install", "--yes"}}).Stream(); err != nil {
+		Warn("some tools failed to install (see above; often a missing compiler, e.g. apt's build-essential). Retry with `dotfiles hook packages`")
+	}
 	for _, t := range d.Packages.Removed.Mise {
 		_ = Run(MiseBin, "uninstall", "--all", t)
 	}

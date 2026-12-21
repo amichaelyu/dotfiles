@@ -12,6 +12,7 @@ const usage = `dotfiles: set up and keep machines in sync with your chezmoi dotf
 
 Setup
   setup               first-run wizard: install tools, pick/clone your repo, choose what to install, apply
+                      (or "Coding only": tools, zsh, macOS settings from a dotfiles server, by SSH key)
   config              change this machine's profile, groups, apps and features, then apply
 
 Every day
@@ -29,6 +30,11 @@ Accounts, keys and secrets
   keys                this machine's and your other devices' SSH keys (revoke NAME | push HOST | register-all)
   secrets pull|push   Bitwarden note <-> local secrets cache (push offers to remove deleted ones)
   guard [REV]         scan outgoing commits for secrets
+
+Dotfiles server (coding setup for machines that sign in to nothing)
+  publish             upload the tools, zsh config and macOS settings (--dry-run | --server URL, remembered)
+  approve CODE        let a waiting machine in (--name NAME | --scopes A,B)
+  devices             who can pull (add NAME... | add --all: keys from the repo | revoke NAME)
 
 Other
   zen-push HOST       copy the whole Zen profile (sessions, logins) to HOST
@@ -59,6 +65,9 @@ func Main(args []string) int {
 }
 
 func dispatch(cmd string, args []string) error {
+	if ReadMachineConfig().Mode == modeServer && contains([]string{"capture", "add", "remove", "prefs", "keys", "secrets", "guard", "publish", "zen-backup", "zen-restore", "login"}, cmd) {
+		return fmt.Errorf("this machine gets its setup from a dotfiles server, so there's no repo here for `dotfiles %s`; run it on your main machine", cmd)
+	}
 	switch cmd {
 	case "setup":
 		return CmdSetup()
@@ -107,6 +116,12 @@ func dispatch(cmd string, args []string) error {
 			return fmt.Errorf("usage: dotfiles zen-push HOST")
 		}
 		return CmdZenPush(args[0])
+	case "publish":
+		return CmdPublish(args)
+	case "approve":
+		return CmdApprove(args)
+	case "devices":
+		return CmdDevices(args)
 	case "rex-setup":
 		return CmdRexSetup()
 	case "zen-backup":

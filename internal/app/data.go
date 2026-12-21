@@ -173,6 +173,11 @@ type MachineConfig struct {
 	Groups    []string
 	Exclude   []string
 	Autosync  bool
+
+	Mode   string   // "" = own clone of the dotfiles repo, modeServer = bundle from a dotfiles server
+	Server string   // dotfiles server this machine pulls from, or publishes to
+	Scope  string   // modeServer: which bundle
+	Parts  []string // modeServer: tools, shell, macos
 }
 
 // ReadMachineConfig loads the per-machine settings (zero value if none).
@@ -188,6 +193,10 @@ func ReadMachineConfig() MachineConfig {
 		mc.Groups = toStrings(data["groups"])
 		mc.Exclude = toStrings(data["exclude"])
 		mc.Autosync, _ = data["autosync"].(bool)
+		mc.Mode, _ = data["mode"].(string)
+		mc.Server, _ = data["server"].(string)
+		mc.Scope, _ = data["scope"].(string)
+		mc.Parts = toStrings(data["parts"])
 	}
 	return mc
 }
@@ -205,6 +214,18 @@ func WriteMachineConfig(mc MachineConfig) error {
 	data["groups"] = nonNil(mc.Groups)
 	data["exclude"] = nonNil(mc.Exclude)
 	data["autosync"] = mc.Autosync
+	for k, v := range map[string]string{"mode": mc.Mode, "server": mc.Server, "scope": mc.Scope} {
+		if v == "" {
+			delete(data, k)
+		} else {
+			data[k] = v
+		}
+	}
+	if len(mc.Parts) == 0 {
+		delete(data, "parts")
+	} else {
+		data["parts"] = mc.Parts
+	}
 	raw["data"] = data
 	if _, ok := raw["diff"]; !ok {
 		raw["diff"] = map[string]any{"exclude": []string{"scripts", "externals"}}

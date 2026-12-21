@@ -174,6 +174,16 @@ func CmdGuard(d *Data, rev string) bool {
 		Say("guard: nothing outgoing")
 		return true
 	}
+	if hits := secretHits(d, text); len(hits) > 0 {
+		Notify("dotfiles push blocked", "possible secrets in outgoing changes: "+strings.Join(hits, ", "))
+		return false
+	}
+	Say("guard: clean")
+	return true
+}
+
+// secretHits looks for known secret values and anything gitleaks recognises in text.
+func secretHits(d *Data, text string) []string {
 	var hits []string
 	for _, n := range secretNeedles() {
 		if strings.Contains(text, n) {
@@ -202,18 +212,17 @@ func CmdGuard(d *Data, rev string) bool {
 	} else {
 		Warn("gitleaks not installed; only checking known secret values")
 	}
-	if len(hits) > 0 {
-		Notify("dotfiles push blocked", "possible secrets in outgoing changes: "+strings.Join(hits, ", "))
-		return false
-	}
-	Say("guard: clean")
-	return true
+	return hits
 }
 
 // ---------------------------------------------------------------------------- sync
 
 // CmdSync: capture -> commit -> fetch/rebase -> guard -> push -> apply.
 func CmdSync() error {
+	mc := ReadMachineConfig()
+	if mc.Mode == modeServer {
+		return serverSync()
+	}
 	d, err := LoadData()
 	if err != nil {
 		return err
@@ -264,6 +273,11 @@ func CmdSync() error {
 			Say("pushed")
 		}
 	}
+	if mc.Server != "" { // set by `dotfiles publish --server`
+		if err := CmdPublish(nil); err != nil {
+			Warn("publish: %v", err)
+		}
+	}
 	Say("chezmoi apply")
 	return Cmd{Args: []string{"chezmoi", "apply", "--force", "--no-tty"}}.Stream()
 }
@@ -272,6 +286,9 @@ func CmdSync() error {
 
 // CmdStatus shows drift and things waiting for you.
 func CmdStatus() error {
+	if ReadMachineConfig().Mode == modeServer {
+		return serverStatus()
+	}
 	d, err := LoadData()
 	if err != nil {
 		return err

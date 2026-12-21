@@ -196,6 +196,11 @@ func CmdKeys(args []string) error {
 				}
 			}
 		}
+		if base := serverURL(); base != "" {
+			if err := revokeOnServer(key); err != nil {
+				Warn("%s: %v (check `dotfiles devices`)", base, err)
+			}
+		}
 		Say("removed from %s; machines drop it from authorized_keys on their next sync", sshKeysFile)
 		return nil
 	case "push":
