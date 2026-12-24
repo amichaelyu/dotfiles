@@ -64,17 +64,24 @@ dotfiles zen-backup | zen-restore        Zen profile (tabs, logins, extensions; 
 ## Coding setup from a server
 
 For machines that shouldn't be signed in to your accounts, like a work laptop. They pull a small bundle from
-a server you run, and prove who they are with their SSH key. On the new machine:
+a server you run, and prove who they are with their SSH key. Allow the new machine's public key from your main
+machine, then run one command on the new one:
 
 ```sh
-curl -fsSL https://YOUR-SERVER/dotfiles/install.sh | sh
+dotfiles devices add work-laptop "ssh-ed25519 AAAA..."     # main machine (or a .pub file)
+curl -fsSL https://YOUR-SERVER/install | sh                # macOS, Linux
+irm https://YOUR-SERVER/install | iex                      # Windows, in PowerShell
 ```
 
-If its SSH key (`~/.ssh/id_ed25519`, or one in a forwarded ssh-agent) is already allowed, setup goes straight
-ahead. Otherwise it shows a code; run `dotfiles approve CODE` on your main machine and check that the key matches.
+The key is `~/.ssh/id_ed25519`, or one in a forwarded ssh-agent. If it isn't allowed yet (or doesn't exist),
+setup shows a code instead; run `dotfiles approve CODE` on your main machine and check that the key matches.
+
+On Windows this sets up WSL: it installs WSL and Ubuntu if needed (a first WSL install needs a restart, then the
+same command again), copies your Windows SSH key in, and runs the Linux setup there. PowerShell itself isn't configured.
+
 You pick any of:
 
-| | macOS | Linux |
+| | macOS | Linux, WSL |
 |---|---|---|
 | **Tools** (`cli` and `dev` groups) | Homebrew | mise |
 | **Shell** (zsh config, theme, plugins) | ✓ | ✓ |
@@ -82,9 +89,9 @@ You pick any of:
 
 Files it replaces are saved in `~/.local/state/dotfiles/backup`. Afterwards `dotfiles sync` pulls changes and
 `dotfiles config` changes what you picked. The machine never captures, commits or pushes, and gets no git
-identity, secrets, SSH config or apps. Windows has no bundle or client yet.
+identity, secrets, SSH config or apps.
 
-On your main machine, `dotfiles publish --server https://YOUR-SERVER/dotfiles` uploads the bundles (after the
+On your main machine, `dotfiles publish --server https://YOUR-SERVER` uploads the bundles (after the
 same secret scan as a push) and remembers the server, so every `dotfiles sync` republishes. `--dry-run` lists
 what would go in. `dotfiles devices` shows who can pull; `dotfiles devices add --all` lets in every key in
 `ssh_keys.toml`.

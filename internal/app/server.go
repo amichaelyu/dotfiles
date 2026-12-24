@@ -44,7 +44,7 @@ func checkServerURL(s string) error {
 	if err != nil || u.Host == "" {
 		return fmt.Errorf("%q isn't a server URL (like https://example.com/dotfiles)", s)
 	}
-	if u.Scheme != "https" && u.Hostname() != "localhost" {
+	if u.Scheme != "https" && u.Hostname() != "localhost" && !strings.HasSuffix(u.Hostname(), ".localhost") {
 		return fmt.Errorf("%s: the server has to use https", s)
 	}
 	return nil
@@ -337,7 +337,7 @@ func CmdApprove(args []string) error {
 	return errors.New("no machine is waiting with that code (codes last 15 minutes)")
 }
 
-// CmdDevices: list | add NAME... | add --all | revoke NAME.
+// CmdDevices: list | add NAME KEY | add NAME... | add --all | revoke NAME.
 func CmdDevices(args []string) error {
 	s, cleanup, err := connectAs("admin")
 	if err != nil {
@@ -363,6 +363,21 @@ func CmdDevices(args []string) error {
 		if len(l.Devices)+len(l.Pending) == 0 {
 			fmt.Println("no devices yet")
 		}
+		return nil
+	case args[0] == "add" && len(args) > 2 && (strings.HasPrefix(args[2], "ssh-") || strings.HasSuffix(args[2], ".pub")):
+		key := strings.Join(args[2:], " ")
+		if strings.HasSuffix(args[2], ".pub") {
+			b, err := os.ReadFile(ExpandHome(args[2]))
+			if err != nil {
+				return err
+			}
+			key = strings.TrimSpace(string(b))
+		}
+		if err := s.call("POST", "/devices", map[string]any{"name": args[1], "publicKey": key, "scopes": []string{defaultScope}}, nil); err != nil {
+			return err
+		}
+		Say("%s is allowed. On it, run:", args[1])
+		fmt.Printf("\n    macOS, Linux:          curl -fsSL %s/install | sh\n    Windows (PowerShell):  irm %s/install | iex\n\n", s.URL, s.URL)
 		return nil
 	case args[0] == "add" && len(args) > 1: // keys the dotfiles repo already trusts
 		d, err := LoadData()
@@ -392,7 +407,7 @@ func CmdDevices(args []string) error {
 		Say("revoked %s", args[1])
 		return nil
 	}
-	return errors.New("usage: dotfiles devices [add NAME...|--all] [revoke NAME]")
+	return errors.New("usage: dotfiles devices [add NAME \"ssh-ed25519 ...\"|KEY.pub] [add NAME...|--all] [revoke NAME]")
 }
 
 // revokeOnServer drops a device's key from the dotfiles server, if it's there.

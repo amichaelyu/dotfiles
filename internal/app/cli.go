@@ -34,7 +34,7 @@ Accounts, keys and secrets
 Dotfiles server (coding setup for machines that sign in to nothing)
   publish             upload the tools, zsh config and macOS settings (--dry-run | --server URL, remembered)
   approve CODE        let a waiting machine in (--name NAME | --scopes A,B)
-  devices             who can pull (add NAME... | add --all: keys from the repo | revoke NAME)
+  devices             who can pull (add NAME "ssh-ed25519 ..." | add NAME... or --all: keys in the repo | revoke NAME)
 
 Other
   zen-push HOST       copy the whole Zen profile (sessions, logins) to HOST
