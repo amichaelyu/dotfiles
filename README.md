@@ -96,7 +96,32 @@ same secret scan as a push) and remembers the server, so every `dotfiles sync` r
 what would go in. `dotfiles devices` shows who can pull; `dotfiles devices add --all` lets in every key in
 `ssh_keys.toml`.
 
-The server is a few HTTP routes; requests are signed with `ssh-keygen -Y sign` (see `internal/app/server.go`).
+### Running the server
+
+`server/` is a small Cloudflare Worker with one R2 bucket. Its address, opened in a browser, shows the install
+commands. Requests are signed with `ssh-keygen -Y sign`; routes are listed in `server/src/index.ts`.
+
+Set your account, domain and bucket name in `server/wrangler.toml`, then:
+
+```sh
+cd server && bun install
+bunx wrangler r2 bucket create NAME
+bun run deploy
+bunx wrangler secret put DOTFILES_ADMIN_KEYS     # paste ~/.ssh/id_ed25519.pub
+```
+
+The keys in that secret may publish and allow devices. Until it's set, the server lets nobody in.
+
+**Changing the admin keys.** Setting the secret replaces the whole list, so include every key you want to keep. It
+takes effect right away, with no deploy:
+
+```sh
+cd server
+cat ~/.ssh/id_ed25519.pub other-admin.pub | bunx wrangler secret put DOTFILES_ADMIN_KEYS
+bunx wrangler secret list                        # names only; values can't be read back
+```
+
+Other machines' keys aren't in the secret: use `dotfiles devices add` and `dotfiles devices revoke`.
 
 ## Your repo
 

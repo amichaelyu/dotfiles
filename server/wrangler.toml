@@ -1,0 +1,15 @@
+# The dotfiles server. To run your own, change the account, domain and bucket.
+name = "dotfiles"
+account_id = "3f171cbf96a2040dbcae3d90926a70c2"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "dotfiles.yumichael.com", custom_domain = true }]
+
+# Allowed devices, pending enrollments and the bundles (src/store.ts).
+[[r2_buckets]]
+binding = "DOTFILES_BUCKET"
+bucket_name = "yumichael-dotfiles"
+
+# DOTFILES_ADMIN_KEYS is a secret: the SSH public keys that may publish and allow devices, one per
+# line. Set it with `bunx wrangler secret put DOTFILES_ADMIN_KEYS` (.dev.vars when running locally).
