@@ -5,3 +5,12 @@ declare namespace Cloudflare {
     DOTFILES_ADMIN_KEYS?: string;
   }
 }
+
+declare module "*.sh" {
+  const text: string;
+  export default text;
+}
+declare module "*.ps1" {
+  const text: string;
+  export default text;
+}

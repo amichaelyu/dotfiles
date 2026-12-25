@@ -13,3 +13,9 @@ bucket_name = "yumichael-dotfiles"
 
 # DOTFILES_ADMIN_KEYS is a secret: the SSH public keys that may publish and allow devices, one per
 # line. Set it with `bunx wrangler secret put DOTFILES_ADMIN_KEYS` (.dev.vars when running locally).
+
+# The installers in the repo root, imported as text (src/install.ts).
+[[rules]]
+type = "Text"
+globs = ["**/*.sh", "**/*.ps1"]
+fallthrough = true

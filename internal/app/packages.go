@@ -130,10 +130,10 @@ func installMac(d *Data) error {
 var MiseBin = filepath.Join(Home, ".local/bin/mise")
 
 // linuxBase: what the shell config and mise's builds need from the system, per package manager.
-// macOS needs no list: it ships zsh, curl, unzip and ssh, and git and the compilers come with the Xcode CLT.
+// (node needs libatomic.) macOS needs no list: it ships zsh, curl, unzip and ssh, and git and the compilers come with the Xcode CLT.
 var linuxBase = []struct{ manager, install string }{
-	{"apt-get", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq zsh git curl unzip build-essential openssh-client ca-certificates"},
-	{"dnf", "dnf install -y -q zsh git curl unzip gcc gcc-c++ make openssh-clients ca-certificates"},
+	{"apt-get", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq zsh git curl unzip build-essential libatomic1 openssh-client ca-certificates"},
+	{"dnf", "dnf install -y -q zsh git curl unzip gcc gcc-c++ make libatomic openssh-clients ca-certificates"},
 	{"pacman", "pacman -S --needed --noconfirm zsh git curl unzip base-devel openssh ca-certificates"},
 }
 

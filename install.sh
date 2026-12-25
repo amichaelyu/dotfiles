@@ -36,7 +36,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 say "downloading dotfiles ($os/$arch)"
 if command -v curl >/dev/null 2>&1; then
-  curl -fsSL "$url" -o "$tmp/dotfiles.tar.gz" || die "download failed: $url"
+  curl -fsSL --retry 5 "$url" -o "$tmp/dotfiles.tar.gz" || die "download failed: $url"
 else
   wget -qO "$tmp/dotfiles.tar.gz" "$url" || die "download failed: $url"
 fi
