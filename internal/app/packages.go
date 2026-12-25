@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/mattn/go-isatty"
 	"howett.net/plist"
 )
 
@@ -128,11 +129,54 @@ func installMac(d *Data) error {
 // MiseBin is where the Linux installer puts mise.
 var MiseBin = filepath.Join(Home, ".local/bin/mise")
 
-func installLinux(d *Data) error {
-	if Has("apt-get") && OK("sudo", "-n", "true") {
-		Say("apt base packages")
-		_ = Cmd{Args: []string{"sh", "-c", "sudo apt-get update -qq && sudo apt-get install -y -qq zsh git curl unzip build-essential"}}.Stream()
+// linuxBase: what the shell config and mise's builds need from the system, per package manager.
+// macOS needs no list: it ships zsh, curl, unzip and ssh, and git and the compilers come with the Xcode CLT.
+var linuxBase = []struct{ manager, install string }{
+	{"apt-get", "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq zsh git curl unzip build-essential openssh-client ca-certificates"},
+	{"dnf", "dnf install -y -q zsh git curl unzip gcc gcc-c++ make openssh-clients ca-certificates"},
+	{"pacman", "pacman -S --needed --noconfirm zsh git curl unzip base-devel openssh ca-certificates"},
+}
+
+var linuxBaseTried bool
+
+// ensureLinuxBase installs linuxBase if any of it is missing. It asks for the sudo password only
+// when there's a terminal to type it in, so the daily sync never hangs. Failing isn't fatal: the
+// rest of the setup works without sudo.
+func ensureLinuxBase() {
+	var missing []string
+	for _, c := range []string{"zsh", "git", "curl", "unzip", "cc", "c++", "make", "ssh-keygen"} {
+		if !Has(c) {
+			missing = append(missing, c)
+		}
 	}
+	if IsMac || len(missing) == 0 || linuxBaseTried {
+		return
+	}
+	linuxBaseTried = true
+	list := strings.Join(missing, ", ")
+	for _, b := range linuxBase {
+		if !Has(b.manager) {
+			continue
+		}
+		args := []string{"sh", "-c", b.install}
+		if os.Geteuid() != 0 {
+			if !Has("sudo") || (!isatty.IsTerminal(os.Stdin.Fd()) && !OK("sudo", "-n", "true")) {
+				Warn("missing %s, and installing them needs sudo; run `dotfiles hook packages` in a terminal, or ask an admin", list)
+				return
+			}
+			args = append([]string{"sudo"}, args...)
+		}
+		Say("installing system packages (missing: %s); sudo may ask for your password", list)
+		if err := (Cmd{Args: args}).Stream(); err != nil {
+			Warn("couldn't install them (%v); continuing without", err)
+		}
+		return
+	}
+	Warn("missing %s; install them with your package manager", list)
+}
+
+func installLinux(d *Data) error {
+	ensureLinuxBase()
 	if !Exists(MiseBin) {
 		Say("installing mise")
 		if err := (Cmd{Args: []string{"sh", "-c", "curl -fsSL https://mise.run | sh"}}).Stream(); err != nil {

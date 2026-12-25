@@ -33,7 +33,6 @@ Accounts, keys and secrets
 
 Dotfiles server (coding setup for machines that sign in to nothing)
   publish             upload the tools, zsh config and macOS settings (--dry-run | --server URL, remembered)
-  approve CODE        let a waiting machine in (--name NAME | --scopes A,B)
   devices             who can pull (add NAME "ssh-ed25519 ..." | add NAME... or --all: keys in the repo | revoke NAME)
 
 Other
@@ -118,8 +117,6 @@ func dispatch(cmd string, args []string) error {
 		return CmdZenPush(args[0])
 	case "publish":
 		return CmdPublish(args)
-	case "approve":
-		return CmdApprove(args)
 	case "devices":
 		return CmdDevices(args)
 	case "rex-setup":

@@ -19,7 +19,9 @@ with no GitHub or Bitwarden sign-in. See [Coding setup from a server](#coding-se
 
 Full setup:
 
-1. **Tools**: Xcode CLT + Homebrew on macOS, mise on Linux (no sudo needed), plus the Bitwarden CLI (bw), git, gh, chezmoi, jj.
+1. **Tools**: Xcode CLT + Homebrew on macOS, mise on Linux, plus the Bitwarden CLI (bw), git, gh, chezmoi, jj.
+   Linux also gets zsh, git, curl, unzip, a C/C++ compiler and ssh from apt, dnf or pacman if any are missing
+   (asks for sudo; without it, the rest still installs).
 2. **Bitwarden, once**: sign in with your personal API key (the web vault opens to Settings → Security →
    Keys) and master password; your secrets and Zen backup download together. A saved `gh-token` then
    signs in to GitHub without the browser. The unlocked session is remembered for 12 hours (`bw lock` ends it).
@@ -56,7 +58,7 @@ dotfiles keys [revoke NAME | push HOST]
 dotfiles secrets pull | push
 dotfiles add [--secret] PATH             start tracking a file (--secret: via Bitwarden, never git)
 dotfiles remove PKG [--everywhere]       uninstall here (or on every machine)
-dotfiles publish | approve CODE | devices   coding setup for other machines, from your server
+dotfiles publish | devices   coding setup for other machines, from your server
 dotfiles zen-push HOST                   copy your whole Zen browser profile to another machine
 dotfiles zen-backup | zen-restore        Zen profile (tabs, logins, extensions; no caches) <-> Bitwarden
 ```
@@ -74,15 +76,16 @@ irm https://YOUR-SERVER/install | iex                      # Windows, in PowerSh
 ```
 
 The key is `~/.ssh/id_ed25519`, or one in a forwarded ssh-agent. If it isn't allowed yet (or doesn't exist),
-setup shows a code instead; run `dotfiles approve CODE` on your main machine and check that the key matches.
+setup shows the exact `devices add` command to run on your main machine, and carries on once you have.
 
 On Windows this sets up WSL: it installs WSL and Ubuntu if needed (a first WSL install needs a restart, then the
 same command again), copies your Windows SSH key in, and runs the Linux setup there. PowerShell itself isn't configured.
 
-You pick any of:
+The basics always install; you pick any of the rest:
 
 | | macOS | Linux, WSL |
 |---|---|---|
+| **Basics**: zsh, git, curl, unzip, compiler, ssh | built in, plus Xcode CLT | apt, dnf or pacman |
 | **Tools** (`cli` and `dev` groups) | Homebrew | mise |
 | **Shell** (zsh config, theme, plugins) | ✓ | ✓ |
 | **System settings** (Apple's own, from `macos.toml`) | ✓ | |

@@ -6,7 +6,7 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 routes = [{ pattern = "dotfiles.yumichael.com", custom_domain = true }]
 
-# Allowed devices, pending enrollments and the bundles (src/store.ts).
+# Allowed devices and the bundles (src/store.ts).
 [[r2_buckets]]
 binding = "DOTFILES_BUCKET"
 bucket_name = "yumichael-dotfiles"

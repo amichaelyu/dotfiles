@@ -57,12 +57,10 @@ type server struct {
 }
 
 type serverMe struct {
-	Status      string   `json:"status"` // admin | approved | pending | unknown
+	Status      string   `json:"status"` // admin | approved | unknown
 	Name        string   `json:"name"`
 	Scopes      []string `json:"scopes"`
-	Code        string   `json:"code"`
 	Fingerprint string   `json:"fingerprint"`
-	ExpiresAt   string   `json:"expiresAt"`
 }
 
 func (m serverMe) allowed() bool { return m.Status == "admin" || m.Status == "approved" }
@@ -214,7 +212,7 @@ func agentKeys(dir string) []string {
 
 // connect finds a key the server already accepts: $DOTFILES_SSH_KEY, this device's key, then
 // whatever ssh-agent holds. If none is accepted it returns the device's own key (possibly not
-// created yet) with status "unknown" or "pending". Call cleanup when done with the server.
+// created yet) with status "unknown". Call cleanup when done with the server.
 func connect(base string) (s server, me serverMe, cleanup func(), err error) {
 	cleanup = func() {}
 	if err = checkServerURL(base); err != nil {
@@ -276,65 +274,10 @@ type serverDevice struct {
 	Scopes      []string `json:"scopes"`
 	OS          string   `json:"os"`
 	LastSeen    string   `json:"lastSeen"`
-	Code        string   `json:"code"` // pending only
 }
 
 type deviceList struct {
 	Devices []serverDevice `json:"devices"`
-	Pending []serverDevice `json:"pending"`
-}
-
-func plainCode(s string) string {
-	return strings.NewReplacer("-", "", " ", "").Replace(strings.ToUpper(s))
-}
-
-// CmdApprove lets a waiting machine in: approve CODE [--name NAME] [--scopes a,b].
-func CmdApprove(args []string) error {
-	code, name, scopes := "", "", []string{defaultScope}
-	for i := 0; i < len(args); i++ {
-		switch {
-		case args[i] == "--name" && i+1 < len(args):
-			i++
-			name = args[i]
-		case args[i] == "--scopes" && i+1 < len(args):
-			i++
-			scopes = strings.Split(args[i], ",")
-		case code == "" && !strings.HasPrefix(args[i], "-"):
-			code = args[i]
-		default:
-			return errors.New("usage: dotfiles approve CODE [--name NAME] [--scopes a,b]")
-		}
-	}
-	if code == "" {
-		return errors.New("usage: dotfiles approve CODE [--name NAME] [--scopes a,b]")
-	}
-	s, cleanup, err := connectAs("admin")
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	var l deviceList
-	if err := s.call("GET", "/devices", nil, &l); err != nil {
-		return err
-	}
-	for _, p := range l.Pending {
-		if plainCode(p.Code) != plainCode(code) {
-			continue
-		}
-		if name == "" {
-			name = p.Name
-		}
-		fmt.Printf("\n  machine  %s (%s)\n  key      %s\n  gets     %s\n\n", name, p.OS, p.Fingerprint, strings.Join(scopes, ", "))
-		if !confirm("Does the key match the one shown on that machine?") {
-			return errors.New("not approved")
-		}
-		if err := s.call("POST", "/approve", map[string]any{"code": p.Code, "name": name, "scopes": scopes}, nil); err != nil {
-			return err
-		}
-		Say("approved %s", name)
-		return nil
-	}
-	return errors.New("no machine is waiting with that code (codes last 15 minutes)")
 }
 
 // CmdDevices: list | add NAME KEY | add NAME... | add --all | revoke NAME.
@@ -357,10 +300,7 @@ func CmdDevices(args []string) error {
 			}
 			fmt.Printf("%-20s %-12s %s\n", d.Name, strings.Join(d.Scopes, ","), dim(seen+"  "+d.Fingerprint))
 		}
-		for _, p := range l.Pending {
-			fmt.Printf("%-20s %s %s\n", p.Name, "waiting: dotfiles approve "+p.Code, dim(p.Fingerprint))
-		}
-		if len(l.Devices)+len(l.Pending) == 0 {
+		if len(l.Devices) == 0 {
 			fmt.Println("no devices yet")
 		}
 		return nil

@@ -1,9 +1,8 @@
-// Device registry, pending enrollments and bundles, kept in the DOTFILES_BUCKET R2 bucket.
+// Device registry and bundles, kept in the DOTFILES_BUCKET R2 bucket.
 // R2 reads its own writes, and the registry is a handful of small JSON objects, so there's
 // no database. Layout:
 //
-//   devices/<fingerprint id>.json   an approved device (Device)
-//   pending/<CODE>.json             an enrollment waiting for approval (Pending)
+//   devices/<fingerprint id>.json   an allowed device (Device)
 //   bundles/<scope>/<platform>.tar.gz
 //                                   what a scope serves on that OS; sha256 in custom metadata
 
@@ -21,16 +20,6 @@ export interface Device {
   lastSeen?: string;
 }
 
-export interface Pending {
-  code: string;
-  fingerprint: string;
-  publicKey: string;
-  name: string;
-  os?: string;
-  createdAt: string;
-  expiresAt: string;
-}
-
 export interface BundleInfo {
   scope: string;
   platform: string;
@@ -43,10 +32,6 @@ export const SCOPE_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 /** Go's GOOS names, which is what the dotfiles client asks for. */
 export const PLATFORMS = ["darwin", "linux", "windows"];
 export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const ENROLL_TTL_MS = 15 * 60 * 1000;
-// No 0/O or 1/I/L: the code gets read off one screen and typed into another.
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-
 export function bucket(): R2Bucket | undefined {
   return env.DOTFILES_BUCKET;
 }
@@ -98,60 +83,6 @@ export async function touchDevice(b: R2Bucket, d: Device): Promise<void> {
   const now = Date.now();
   if (d.lastSeen && now - Date.parse(d.lastSeen) < 60 * 60 * 1000) return;
   await putDevice(b, { ...d, lastSeen: new Date(now).toISOString() });
-}
-
-// ---------------------------------------------------------------------------- enrollment
-
-function newCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  const chars = Array.from(bytes, (x) => CODE_ALPHABET[x % CODE_ALPHABET.length]);
-  return chars.slice(0, 4).join("") + "-" + chars.slice(4).join("");
-}
-
-export function normalizeCode(code: string): string {
-  const c = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
-}
-
-/** Live (unexpired) pending enrollments; expired ones are deleted on the way. */
-export async function listPending(b: R2Bucket): Promise<Pending[]> {
-  const all = await listJson<Pending>(b, "pending/");
-  const now = Date.now();
-  const expired = all.filter((p) => Date.parse(p.expiresAt) <= now);
-  await Promise.all(expired.map((p) => b.delete(`pending/${p.code}.json`)));
-  return all.filter((p) => Date.parse(p.expiresAt) > now);
-}
-
-export async function getPending(b: R2Bucket, code: string): Promise<Pending | null> {
-  const p = await readJson<Pending>(b, `pending/${normalizeCode(code)}.json`);
-  return p && Date.parse(p.expiresAt) > Date.now() ? p : null;
-}
-
-/** Starts (or, for a key that already has one, returns) an enrollment waiting for approval. */
-export async function createPending(
-  b: R2Bucket,
-  key: { fingerprint: string; line: string },
-  name: string,
-  os?: string,
-): Promise<Pending> {
-  const existing = (await listPending(b)).find((p) => p.fingerprint === key.fingerprint);
-  if (existing) return existing;
-  const now = Date.now();
-  const p: Pending = {
-    code: newCode(),
-    fingerprint: key.fingerprint,
-    publicKey: key.line,
-    name,
-    os,
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + ENROLL_TTL_MS).toISOString(),
-  };
-  await writeJson(b, `pending/${p.code}.json`, p);
-  return p;
-}
-
-export async function deletePending(b: R2Bucket, p: Pending): Promise<void> {
-  await b.delete(`pending/${p.code}.json`);
 }
 
 // ---------------------------------------------------------------------------- bundles

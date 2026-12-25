@@ -80,6 +80,7 @@ func ensurePrereqs() error {
 		}
 		return nil
 	}
+	ensureLinuxBase()
 	if err := ensureChezmoiLinux(); err != nil {
 		return err
 	}

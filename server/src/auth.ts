@@ -17,7 +17,7 @@
 // Signing the whole URL keeps a signature made for one server from working on another.
 //
 // The signature carries the public key, so the key is the identity: an admin key (the
-// DOTFILES_ADMIN_KEYS secret), an approved device, or an unknown key (only allowed to enroll).
+// DOTFILES_ADMIN_KEYS secret), an allowed device, or an unknown key (which gets nothing).
 // A signature is good for 5 minutes either side of its time. There's no nonce store: a
 // request replayed inside that window repeats an idempotent operation on the same body.
 
@@ -55,7 +55,7 @@ async function sha256Hex(data: ArrayBuffer): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The keys allowed to approve devices and publish bundles, from the DOTFILES_ADMIN_KEYS secret. */
+/** The keys that may allow devices and publish bundles, from the DOTFILES_ADMIN_KEYS secret. */
 async function adminKeys(): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   for (const line of (env.DOTFILES_ADMIN_KEYS ?? "").split("\n")) {

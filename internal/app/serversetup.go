@@ -26,8 +26,8 @@ var (
 	bundleShaFile = filepath.Join(StateDir, "bundle-sha256")
 )
 
-// CmdServerSetup sets this machine up from a dotfiles server: prove the SSH key (or get it
-// approved), then install the tools, shell config and macOS settings the server has for this OS.
+// CmdServerSetup sets this machine up from a dotfiles server: prove the SSH key (or wait
+// until it's allowed), then install the tools, shell config and macOS settings the server has for this OS.
 func CmdServerSetup() error {
 	fmt.Println(titleStyle.Render("Coding setup"))
 	mc := ReadMachineConfig()
@@ -43,6 +43,7 @@ func CmdServerSetup() error {
 		base = strings.TrimRight(strings.TrimSpace(base), "/")
 	}
 	ensureLocalBinOnPath()
+	ensureLinuxBase() // before connecting: signing in needs ssh-keygen
 
 	s, me, cleanup, err := connect(base)
 	defer func() { cleanup() }()
@@ -50,7 +51,7 @@ func CmdServerSetup() error {
 		return err
 	}
 	if !me.allowed() {
-		if me, err = enroll(s); err != nil {
+		if me, err = waitAllowed(s); err != nil {
 			return err
 		}
 	}
@@ -94,8 +95,9 @@ func CmdServerSetup() error {
 	return nil
 }
 
-// enroll registers this device's key as waiting, shows the code, and waits for approval.
-func enroll(s server) (serverMe, error) {
+// waitAllowed shows this device's public key and waits until it's added on the main machine. The
+// server takes no requests from unknown keys, so this only polls.
+func waitAllowed(s server) (serverMe, error) {
 	if !Exists(s.Key) {
 		if s.Key != keyPath {
 			return serverMe{}, fmt.Errorf("no SSH key at %s", s.Key)
@@ -104,30 +106,23 @@ func enroll(s server) (serverMe, error) {
 			return serverMe{}, err
 		}
 	}
-	var p serverMe
+	pub, err := os.ReadFile(strings.TrimSuffix(s.Key, ".pub") + ".pub")
+	f := strings.Fields(string(pub))
+	if err != nil || len(f) < 2 || f[0] != "ssh-ed25519" {
+		return serverMe{}, fmt.Errorf("%s isn't an ed25519 key with its .pub next to it", s.Key)
+	}
 	name := sanitizeHostname(Hostname())
-	if err := s.call("POST", "/enroll", map[string]string{"name": name[:min(len(name), 64)], "os": runtime.GOOS}, &p); err != nil {
-		return p, err
-	}
-	if p.allowed() {
-		return p, nil
-	}
 	fmt.Println()
-	Say("this machine's SSH key isn't approved yet. On your main machine, run:")
-	fmt.Printf("\n    %s\n\n", lipgloss.NewStyle().Bold(true).Render("dotfiles approve "+p.Code))
-	fmt.Printf("  and check that it shows this key:\n    %s\n\n", p.Fingerprint)
-	Say("waiting for approval...")
-	deadline, err := time.Parse(time.RFC3339, p.ExpiresAt)
-	if err != nil {
-		deadline = time.Now().Add(15 * time.Minute)
-	}
-	for time.Now().Before(deadline) {
-		time.Sleep(3 * time.Second)
+	Say("this machine's SSH key isn't allowed yet. On your main machine, run:")
+	fmt.Printf("\n    %s\n\n", lipgloss.NewStyle().Bold(true).Render(fmt.Sprintf("dotfiles devices add %s \"%s %s\"", name[:min(len(name), 64)], f[0], f[1])))
+	Say("waiting (this continues by itself; ctrl-c to stop)...")
+	for deadline := time.Now().Add(30 * time.Minute); time.Now().Before(deadline); {
+		time.Sleep(5 * time.Second)
 		if me, err := s.me(); err == nil && me.allowed() { // a network blip just means another try
 			return me, nil
 		}
 	}
-	return p, errors.New("the code expired before it was approved; run `dotfiles setup` again")
+	return serverMe{}, errors.New("the key wasn't added within 30 minutes; run `dotfiles setup` again once it is")
 }
 
 func chooseParts(mc *MachineConfig) error {
@@ -156,7 +151,7 @@ func chooseParts(mc *MachineConfig) error {
 }
 
 // ensureServerPrereqs installs only what applying a bundle needs: chezmoi, and Homebrew on macOS.
-// (mise, on Linux, comes with the tools.)
+// (On Linux the system packages are already in, and mise comes with the tools.)
 func ensureServerPrereqs() error {
 	if IsMac {
 		ensureXcodeCLT()
